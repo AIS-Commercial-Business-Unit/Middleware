@@ -1,0 +1,19 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated"
+  },
+  "ConnectionStrings": {
+    "MongoDB": "mongodb://localhost:27017",
+    "SqlAccumulator": "Server=localhost;Database=NServiceBus;Trusted_Connection=True;TrustServerCertificate=True;"
+  },
+  "Artemis": {
+    "BrokerUrl": "activemq:tcp://activemq-artemis:61616",
+    "User": "",
+    "Password": "",
+    "ListRequestQueue": "APPRAISAL.LIST.REQUEST",
+    "ListReplyQueue": "APPRAISAL.LIST.REPLY"
+  },
+  "AccumulatorBaseUrl": "http://localhost:7072"
+}
