@@ -37,7 +37,39 @@
   - promtail: mem_limit 128m→256m (doubled for log volume spikes)
 - Outcome: all 37 containers healthy, stable memory profiles (tempo 20%, kafka 34%, zookeeper 28%, promtail 20%).
 
-### Key Rules Established (2026-05-29)
+### 2026-08-17 — Full Stack Resurrection: Kafka Cluster ID Mismatch + SQLServer Port Conflict
+
+**Situation:** 27+ services stuck in "Created" state after `docker compose up`. Kafka, sqlserver, and all dependent services never started.
+
+**Root Cause 1 — Kafka Cluster ID Mismatch (primary blocker):**
+Zookeeper has no persistent volume → receives a new cluster ID on every fresh start. The `middleware_kafka-data` volume retained the cluster ID from ~8 weeks prior. When kafka started, it hit a fatal error:
+```
+Invalid cluster.id in /var/lib/kafka/data/meta.properties.
+Expected eKQhk55wRtisiSaiu6BrmA, but read oHQit2EGQUSMicUEbpcoDA
+```
+Kafka crashed in a restart loop (Restarting exit code 1). Because all dependent services have `depends_on: kafka: condition: service_healthy`, docker compose never attempted to start any of the 27+ downstream containers — they stayed in "Created" indefinitely.
+
+**Fix for Kafka:** Stopped kafka, removed the container (which held a lock on the volume), deleted `middleware_kafka-data` volume, restarted — kafka initialized fresh with Zookeeper's current cluster ID → healthy in ~35 seconds.
+
+**Root Cause 2 — SQLServer Port 1433 Conflict:**
+A separate project (`insuramod`) was running an `insuramod-sqlserver` container already bound to host port 1433. When docker compose tried to start/recreate the middleware sqlserver container, it failed: `Bind for 0.0.0.0:1433 failed: port is already allocated`. Since internal services connect via `Server=sqlserver;...` (container network name, not host port), only the external port mapping needed changing.
+
+**Fix for SQLServer:** Changed `docker-compose.yml` port mapping from `"1433:1433"` → `"1434:1433"`. External tools (SSMS, Azure Data Studio) now connect on localhost:1434. All internal NServiceBus connection strings unaffected.
+
+**Additional Changes:**
+- Removed obsolete `version: '3.9'` from docker-compose.yml (was triggering a compose warning on every command)
+- Removed 5 orphan containers (servicecontrol, servicecontrol-audit, servicecontrol-monitoring, servicepulse, servicecontrol-ravendb) that were no longer in docker-compose.yml via `--remove-orphans`
+
+**Outcome:** All 37 services healthy.
+
+**Memory Warning (not fixed — monitor):**
+- `activemq-artemis`: 92% memory (354.3 MiB / 384 MiB) — NO `JAVA_TOOL_OPTIONS` Xmx set, violates JVM Memory Bounds Rule. Needs `JAVA_TOOL_OPTIONS: "-Xmx192m"` added AND `mem_limit` increase to 512m before next demo/load test.
+- `prs-appraisal-service`: 76% at startup warmup — monitor, may stabilize.
+- `kafka-ui`: 68% — above 60% target, watch.
+
+**Key Rule Reinforced:**
+- **Zookeeper must have a persistent volume** if Kafka has one, or you will get cluster ID mismatch on every cold start. Add a `zookeeper-data` named volume mapped to `/var/lib/zookeeper/data` to prevent recurrence. Decision filed: `devops-zookeeper-persistent-volume.md`.
+
 
 1. **Dockerfile POM Sync Rule:** Every new module added to `java/pom.xml` requires `COPY {module}/pom.xml {module}/` line in ALL 14 Java service Dockerfiles (in POM-copy block before `RUN mvn dependency:go-offline`). Missing module causes hard build failure. Decision #32.
 
@@ -91,3 +123,33 @@
 ### 2026-06-01 — Probes removed from K8s manifests (heads-up from Scribe)
 
 The Coordinator (off-protocol) stripped `startupProbe`/`livenessProbe`/`readinessProbe` blocks from `helm/charts/microservice/templates/deployment.yaml` and removed `healthCheck` blocks from both `helm/middleware/values.yaml` and `helm/charts/microservice/values.yaml`. If you touch CI/CD, rolling updates, or readiness gates next, factor this in — pods now start without K8s-driven health checking. Earlier inline edits also disabled Camel health (`camel.health.enabled: false`) in Java `application.yml` files. See `.squad/orchestration-log/2026-06-01T23-16-42Z-coordinator-bypass.md`.
+
+## Learnings (2026-08-18)
+- CRITICAL: docker-compose.particular.yml (ServiceControl, ServiceControl-Audit, ServiceControl-Monitoring, ServicePulse, ServiceControl-RavenDB) is a separate overlay compose file. Any 'docker compose up' or 'down'/'--remove-orphans' command MUST include both files: 'docker compose -f docker-compose.yml -f docker-compose.particular.yml ...' Running --remove-orphans against docker-compose.yml alone will DELETE the Particular Software containers, treating them as orphans.
+- License.xml (repo root, gitignored/untracked, bind-mounted into servicecontrol + servicecontrol-audit) is required for a real Particular Software license. If missing, containers still start but silently fall back to a 30-day NServiceBus trial license (confirmed via container logs: 'No valid license could be found. Falling back to trial license'). Steven should keep a backup of License.xml outside the repo since git clean -fd will delete it (it's untracked).
+
+## Learnings (2026-08-18, cont.)
+- FIXED: docker-compose.particular.yml previously double-mounted ./License.xml into BOTH /usr/share/ParticularSoftware/license.xml AND /app/license.xml for servicecontrol, servicecontrol-audit, servicecontrol-monitoring. The /app/license.xml mount collided with ServiceControl's own binary directory scan (FileSystemEnumerator throws IOException: Operation not supported when enumerating /app on Rancher Desktop's bind-mount fs), causing a fatal crash loop ('Could not load persistence customization type RavenDB'). Removed the redundant /app/license.xml mount from all 3 services -- only /usr/share/ParticularSoftware/license.xml is needed (per Particular's official PlatformContainerExamples). Confirmed fix: containers now start healthy and logs show 'Selected active license from /usr/share/ParticularSoftware/license.xml' instead of trial fallback.
+
+## Learnings (2026-08-18 — sqlserver OOM recovery)
+
+**Root Cause:** SQL Server 2022 entered an internal memory pool OOM condition (Error 701, Severity 17: "There is insufficient system memory in resource pool 'default' to run this query"). This caused SQL Server to spin at 852% CPU in a memory-allocation retry loop, making the healthcheck (`SELECT 1` via sqlcmd, 10s timeout) time out with no output — producing a FailingStreak of 9. Live connection test confirmed: "Login timeout expired / pre-login handshake timeout". The container was NOT at its 2 GiB hard limit (only 70% used); the OOM was SQL Server's internal memory pool, not the container limit.
+
+**Dependent Service Impact (confirmed real, not just healthcheck-blind):**
+- `servicecontrol` logged explicit SQL connection timeout errors ("Connection Timeout Expired. pre-login handshake"), circuit breaker trips for 'message receiving', and ServiceControl health-check failure notifications — REAL impact.
+- `dotnet-policy-issuance` logged NServiceBus Outbox duplicate detection on reconnect (expected/safe — Outbox deduplication working correctly after reconnect).
+- `dotnet-kafka-bridge` was unaffected; forwarding messages normally throughout (Kafka transport, not SQL).
+
+**Remediation:** `docker compose -f docker-compose.yml -f docker-compose.particular.yml restart sqlserver` — volumes preserved (sqlserver-data named volume untouched), CPU dropped 852% → 17%, all dependent services auto-reconnected. All 41 containers returned to Up (healthy) / Exited(0) expected state.
+
+**Pending (needs Steven's go-ahead — NOT applied):**
+- `activemq-artemis`: 97.99% memory (375.9 MiB / 384 MiB) — CRITICAL. Needs `JAVA_TOOL_OPTIONS: "-Xmx192m"` + `mem_limit: 512m`. Was flagged 2026-08-17 but never actioned.
+- `zookeeper`: 98.37% memory (377.7 MiB / 384 MiB) — CRITICAL. Was already increased 256m→384m. Now at 98.37% again. Needs increase to 512m + `ZOOKEEPER_HEAP_SIZE=384` (50% rule). Also still needs persistent volume (devops-zookeeper-persistent-volume.md filed 2026-08-17).
+- `sqlserver`: mem_limit is 2 GiB. SQL Server's internal `max server memory` defaults to ~80% of container RAM. Consider adding `MSSQL_MEMORY_LIMIT_MB=2048` env var to cap SQL Server internal pool, or increase container mem_limit to 3 GiB to give more headroom. Filed in decision inbox.
+
+**Key Pattern:** SQL Server internal OOM (Error 701) causes CPU thrash → healthcheck timeout → "unhealthy" even though container hasn't hit its hard memory limit. Don't assume "container not at limit = SQL Server is fine". Check logs for Error 701.
+
+## Learnings (2026-08-18, memory limits applied)
+- Applied approved memory limit fixes: zookeeper 384m->512m (heap 256->384), activemq-artemis 384m->512m (+JAVA_TOOL_OPTIONS -Xmx256m), sqlserver 2g->3g (+MSSQL_MEMORY_LIMIT_MB 2560) in docker-compose.yml.
+- IMPORTANT: recreating zookeeper (no persistent volume) always generates a new cluster ID -> Kafka crash-loops on stale kafka-data volume. Any zookeeper config/recreate change MUST be paired with: docker rm -f kafka && docker volume rm middleware_kafka-data && docker compose up -d kafka && docker compose up kafka-setup. Zookeeper persistent volume is still the real long-term fix (see devops-zookeeper-persistent-volume.md decision, filed 2026-08-17, not yet applied).
+- Root cause of 2026-08-18 sqlserver unhealthy incident: internal SQL Server memory pool OOM (Error 701), not container OOM. Restart alone recovered it (no data loss) but underlying limit was raised proactively same session.

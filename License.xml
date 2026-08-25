@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<license type="Non-Production Development" Applications="All" expiration="2026-11-16" id="f2ef16d1-328d-4656-94c0-6275b44e2deb">
+  <name>steven.suing@ais.com</name>
+  <Signature xmlns="http://www.w3.org/2000/09/xmldsig#">
+    <SignedInfo>
+      <CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315" />
+      <SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1" />
+      <Reference URI="">
+        <Transforms>
+          <Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature" />
+        </Transforms>
+        <DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1" />
+        <DigestValue>yzybmPCsvuNWtRBYuiQNo1UOr4A=</DigestValue>
+      </Reference>
+    </SignedInfo>
+    <SignatureValue>pt8yCkECXabpv/P99Lk7oco2j8RvvBg+G6Sc+tiNAq4J4N/85jQPWj1/6xBe3OcEtWl3UMRRCg6ie5Yxg0yiiOrivhclwOIZz0Ik71bfNyuwVoQQQA2a6zz/sPQtHhTm+igG2ikVw/nJ9dGytK5oTWH9f86U5N/6CJz0MFcPTpo=</SignatureValue>
+  </Signature>
+</license>
