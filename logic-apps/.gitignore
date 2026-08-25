@@ -1,0 +1,9 @@
+# Logic Apps Standard — local settings (contains secrets/connection strings)
+local.settings.json
+
+# Visual Studio
+.vs/
+
+# Build output
+bin/
+obj/

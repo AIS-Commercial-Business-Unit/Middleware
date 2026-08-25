@@ -2,18 +2,14 @@
   "IsEncrypted": false,
   "Values": {
     "AzureWebJobsStorage": "UseDevelopmentStorage=true",
-    "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated"
-  },
-  "ConnectionStrings": {
-    "MongoDB": "mongodb://localhost:27017",
-    "SqlAccumulator": "Server=localhost;Database=NServiceBus;Trusted_Connection=True;TrustServerCertificate=True;"
-  },
-  "Artemis": {
-    "BrokerUrl": "activemq:tcp://activemq-artemis:61616",
-    "User": "",
-    "Password": "",
-    "ListRequestQueue": "APPRAISAL.LIST.REQUEST",
-    "ListReplyQueue": "APPRAISAL.LIST.REPLY"
-  },
-  "AccumulatorBaseUrl": "http://localhost:7072"
+    "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated",
+    "ConnectionStrings__MongoDB": "mongodb://localhost:27017",
+    "ConnectionStrings__SqlAccumulator": "Server=localhost,1434;Database=middleware_nsb;User Id=sa;Password=AIS_Middleware_2024!;TrustServerCertificate=True;",
+    "Artemis__BrokerUrl": "activemq:tcp://localhost:61616",
+    "Artemis__User": "admin",
+    "Artemis__Password": "admin",
+    "Artemis__ListRequestQueue": "APPRAISAL.LIST.REQUEST",
+    "Artemis__ListReplyQueue": "APPRAISAL.LIST.REPLY",
+    "AccumulatorBaseUrl": "http://localhost:7072"
+  }
 }

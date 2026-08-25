@@ -1,0 +1,51 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "triggers": {
+      "manual": {
+        "type": "Request",
+        "kind": "Http",
+        "inputs": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "correlationId": { "type": "string" },
+              "workflowName": { "type": "string" },
+              "stage": { "type": "string", "enum": ["start", "end", "error", "branch-atwork-start", "branch-atwork-end", "branch-mainframe-start", "branch-mainframe-end"] },
+              "policyNumber": { "type": "string" },
+              "from": { "type": "string" },
+              "to": { "type": "string" },
+              "topic": { "type": "string" }
+            },
+            "required": ["correlationId", "workflowName", "stage"]
+          }
+        }
+      }
+    },
+    "actions": {
+      "Respond_OK": {
+        "type": "Response",
+        "inputs": {
+          "statusCode": 200,
+          "body": {
+            "checkpointed": true,
+            "correlationId": "@{triggerBody()?['correlationId']}",
+            "stage": "@{triggerBody()?['stage']}"
+          }
+        },
+        "runAfter": {}
+      }
+    },
+    "outputs": {},
+    "parameters": {
+      "APP_INSIGHTS_IKEY": {
+        "type": "String",
+        "defaultValue": ""
+      }
+    }
+  },
+  "kind": "Stateless"
+}

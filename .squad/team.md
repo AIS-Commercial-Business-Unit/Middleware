@@ -24,6 +24,7 @@
 | Scribe | Scribe | .squad/agents/scribe/charter.md | active |
 | Ralph | Work Monitor | .squad/agents/ralph/charter.md | active |
 | DotNet | .NET Backend Dev | .squad/agents/dotnet/charter.md | active |
+| LogicApps | Logic Apps Workflow Engineer | .squad/agents/logicapps/charter.md | active |
 
 ## Project Context
 

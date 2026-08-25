@@ -1,0 +1,8 @@
+{
+  "FUNCTIONS_BASE_URL": {
+    "value": "@appsetting('FUNCTIONS_BASE_URL')"
+  },
+  "APIM_BASE_URL": {
+    "value": "@appsetting('APIM_BASE_URL')"
+  }
+}

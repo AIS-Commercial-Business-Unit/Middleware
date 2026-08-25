@@ -83,6 +83,13 @@
       "created_at": "2026-06-01T00:00:00.000-04:00",
       "legacy_named": false,
       "status": "active"
+    },
+    "logicapps": {
+      "persistent_name": "logicapps",
+      "universe": "role-based",
+      "created_at": "2026-08-25T07:35:56.194-04:00",
+      "legacy_named": false,
+      "status": "active"
     }
   }
 }

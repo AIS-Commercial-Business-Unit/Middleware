@@ -13,6 +13,7 @@ How to decide who handles what.
 | MongoDB, Java services, REST APIs, domain services | Backend | Repositories, service layer, API controllers, Java Spring/Quarkus code |
 | React/Next.js, UI components, SignalR JS client, admin dashboards | Frontend | UI pages, real-time event display, form handling, dashboard components |
 | Docker, docker-compose, Rancher Desktop, container builds, CI/CD pipelines | DevOps | Dockerfiles, compose files, build pipelines, container networking |
+| Azure Logic Apps workflow design, workflow.json, connectors, sub-workflow decomposition | LogicApps | Orchestrator workflows, shared child workflows, HTTP trigger contracts, local `func start` testing |
 | Grafana dashboards, metrics pipelines, alerting rules | Grafana | Dashboard JSON, Prometheus scrape configs, alert thresholds |
 | Code review | Architect | Review PRs, check quality, DDD compliance |
 | Testing, log verification, test evidence | QA | Integration tests, Serilog output validation, test reports |
