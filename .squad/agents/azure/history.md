@@ -60,3 +60,11 @@
 - Verified: APIM 'path' values are unique across stacks ('policy-issuance' / 'dotnet-policy-issuance', 'file-processing' / 'dotnet-file-processing'). No client URL collision.
 - Tag/group structure: confirmed the apiops layout has no 'apim/tags/' folder and Java APIs do not carry a tags.json — there is no existing convention to mirror, so per task constraint ('don't invent structure that isn't already there') no tags were added. If a stack-discrimination tag is wanted later, it'd be a layout-wide change introduced uniformly across Java + .NET APIs.
 - Decision drop file '.squad/decisions/inbox/azure-dotnet-apim-onboard.md' is already present from the prior run; no duplicate created.
+
+---
+
+## 2026-08-25 — Logic Apps Parallel Version: Hybrid Assessments & Security Foundation
+
+- **Delivered comprehensive Logic Apps Assessment (Decision #57)** — team composition (hybrid: Azure owns integration; new LogicApps agent owns workflow design), SKU recommendation (Standard only), APIM positioning (unchanged; Logic Apps behind APIM), observability strategy (native diagnostics + trackedProperties + Log Analytics), connector credentials rule (zero API Connection resources; Managed Identity everywhere possible).
+- **Hard rule established:** Logic Apps triggers authenticated via SAS key from Key Vault or Managed Identity. APIM calls the Logic App trigger using this credential. Caller never sees the trigger URL.
+- **Built foundation for secure production deployment** — Managed Identity auth model, Key Vault reference pattern, lifecycle ignore_changes for secret rotation prevention.

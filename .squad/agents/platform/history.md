@@ -31,6 +31,16 @@
 - `helm/middleware/values.yaml`: added `ingress: { enabled, internal, host, paths }` block to `dotnet-policy-issuance` and `dotnet-file-processing` only. Port (8181) and env untouched. No probes added.
 - `infra/terraform/dns.tf`: added `azurerm_private_dns_a_record.dotnet_policy` and `.dotnet_file_processing` pointing to `local.ingress_ilb_ip` (10.0.16.10).
 - `infra/terraform/network.tf`: extended the DNS-records comment block to enumerate the new hostnames.
+
+---
+
+## 2026-08-25 — Logic Apps Standard Terraform Module & Apply Gate (Decision #71)
+
+- **Designed new Terraform module at `infra/terraform/modules/logic-apps-standard/`** — App Service Plan (WS1 SKU), Storage Account (workflow state), Logic App Standard resource, optional VNet integration, optional Service Bus API connection.
+- **Hard apply gate mechanism:** root `logic-apps.tf` wired with `count = 0` (disabled by default). `terraform plan` runs on every PR. `count = 0 → 1` requires PR with BOTH: (1) DevOps sign-off comment ("local test loop passed"), (2) decision entry in `.squad/decisions.md` documenting sign-off date.
+- **Platform acts as gatekeeper** — no approve without decision entry. Structural enforcement prevents premature deployment before local verification.
+- **Secrets handling:** Managed connector `parameter_values` use Key Vault references; Storage Account key referenced directly (no Managed Identity available for Logic Apps' own state store); `lifecycle { ignore_changes }` prevents noisy diffs on secret rotation.
+- **Out-of-lane flags documented:** Managed Identity RBAC (Azure owns), local runtime tooling (DevOps owns), APIM exposure (Azure/APIM owns).
 - **Validation:** `helm template` renders both `host: dotnet-policy.middleware.internal` and `host: dotnet-file-processing.middleware.internal` (alongside the 4 Java hosts + ui/grafana/kafdrop). `terraform fmt -check -diff` clean.
 - **Helm gotcha (still relevant):** had to `helm dependency update helm/middleware` first — `Chart.lock` was out of sync after subchart bumps.
 - **APIM out of scope:** Azure agent owns APIM backend cutover to the new .NET hosts.

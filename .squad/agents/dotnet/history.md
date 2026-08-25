@@ -103,3 +103,15 @@
 - Document pattern in team runbook for future saga development
 - Apply saga-from-events pattern to remaining UC4 services as needed
 - Complete UC4 QA validation with live event tracing
+
+---
+
+## 2026-08-25 — Logic Apps Pilot: GetDocumentList Functions Project (Decision #64) + Saga Anatomy (Decision #66)
+
+- **Produced comprehensive Saga Anatomy Document (Decision #66)** — reference for LogicApps workflow design covering HTTP contract, correlation ID strategy (requestId as canonical key), sync-poll + 202 fallback behavior, message flow diagram (fan-out, timeouts), domain logic classification (MergeDocuments, AtWork fixture, SQL accumulator won-gate), external dependencies.
+- **Implemented DocumentListFunctions Azure Functions project (Decision #64)** — `logic-apps/functions/DocumentListFunctions/` targeting net8.0 isolated worker model, separate from NServiceBus stack. 8 HTTP endpoints: document-list-requests CRUD, atwork/mainframe operations, accumulator status, complete operations.
+- **Reused Artemis infrastructure** — `ArtemisAdapter` copied verbatim; new `DocumentListArtemisReplyListener` reuses connection/reconnection loop, POSTs to Functions endpoint instead of publishing NServiceBus event.
+- **Implemented C1 resolution (MqSendInitiated dedup):** atomic MongoDB CAS in `TrySetMqSendInitiatedAsync`; response `{"sent": false, "reason": "duplicate"}` on redelivery.
+- **Preserved SQL accumulator won-gate** — `UPDATE ... WHERE CompletedAt IS NULL` atomic update; `ExecuteNonQuery` returns 1 iff caller won (exactly-once completion guarantee).
+- **Unit tests comprehensive (18 total):** MergeDocumentsTests (9 tests covering empty, dedupe, sort, AtWork-wins), AccumulatorWonGateTests (8 tests including 10 concurrent callers race condition).
+- **Route prefix configured:** `host.json` sets `extensions.http.routePrefix = "api/functions"` → all routes under `/api/functions/...` matching workflow contracts.

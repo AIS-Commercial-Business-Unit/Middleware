@@ -42,3 +42,13 @@
 - **Gap acceptance pattern:** Document gaps in decisions/recommendations before claiming a feature is complete. This prevents future "we thought it was done" surprises and creates an explicit action list for the responsible agent.
 
 - **Observable evidence captured:** UC4 test evidence, correlation requirement analysis, and logging contract mismatch all recorded in `.docs/demo/uc4-integration-test-evidence.md` and reinforced in Decision #46.
+
+---
+
+## 2026-08-25 — Logic Apps Pilot: End-to-End Local E2E Verification + Expression Constraints (Decisions #70, #68, #69)
+
+- **Full local E2E verification (Decision #70 — PARTIAL PASS verdict):** Happy path (merged documents in 200 response) functional and verified. All 18 unit tests passing (build succeeded, 0 errors). All 8 Functions endpoints live and responding. Docker stack healthy. Functions app startup confirmed. One remaining bug (partialResult type mismatch) affects partial-result detection only, now fixed.
+- **Identified and documented 10 bugs during pilot verification:** 6 logic expression constraint violations, 1 critical type mismatch (FIXED), 1 configuration issue (Artemis credentials format), 1 tooling blocker (func v4.13.0 MSI crash), 1 infrastructure issue (SQL port conflict from prior project).
+- **Co-authored Logic Apps Expression Constraints Guide (Decision #68)** with LogicApps agent — 6 documented constraints in extension bundle 1.170.43.0, rules for each (e.g., `@{expr}` coerces to String; bare `@expr` preserves type). Critical for future workflow authoring on this team.
+- **Critical bug fix verification (Decision #69):** changed `"partial": "@{not(...)}"` to `"partial": "@not(...)"` to preserve Boolean type. Audited all partial-result occurrences in both orchestrator and accumulator workflows. Partial signal propagation now correct end-to-end.
+- **Test evidence matrix documented:** 11 test categories (build, unit tests, Docker stack, Functions startup, CRUD ops, dedup, merge, happy path, partial-result path) all passing. Configuration fixes applied (Artemis credentials, SQL port mapping, func CLI version workaround).

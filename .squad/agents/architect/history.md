@@ -54,3 +54,14 @@ Full learning history from 2026-05-25 through 2026-05-29 archived in `history-ar
 
 **Searchable Conventions:** Gateway interfaces in domain layer; saga-to-infrastructure pub/sub routing; no infrastructure imports in domain; handler-invocation logging for fan-out observability; `.squad/decisions/inbox/` drop-box pattern for team alignment.
 
+---
+
+## 2026-08-25 — Logic Apps Parallel Version: Master Plan & GetDocumentList Design Review
+
+- **Proposed and obtained team approval for new `LogicApps` squad member** — distinct discipline from Azure/DevOps/Platform/DotNet. Responsible for workflow design, connector selection, workflow.json authoring, local testing, workflow-level observability.
+- **Established domain/abstract-layer compliance rule for Logic Apps:** if business logic exceeds simple conditionals, extract to callable Azure Function. Logic Apps workflows contain orchestration only.
+- **Designed 5-phase migration roadmap (Phases 0–5)** with repeatable per-saga porting pattern (6 steps: anatomy → design → architect review → implementation → parity verification → deployment). Each phase has success criteria and dependencies documented.
+- **Reviewed and APPROVED GetDocumentList pilot workflow design** with 7 architect decisions (D-GDL-1 through D-GDL-7). Key approvals: Option A polling for accumulator (preserves SQL won-gate atomicity), 25s/18s timeout nesting semantically equivalent to C#, domain logic extraction target = new Azure Functions project.
+- **Resolved two required clarifications (C1/C2)** on behalf of the team before implementation could proceed: MqSendInitiated dedup handling (Option 3: server-side + request-store check) and status endpoint assignment (new Azure Function, not existing .NET endpoints).
+- **Documented open questions for Steven** — pilot saga selection, LogicApps agent casting approval, directory structure, domain logic extraction target, timeline pressure, hiring vs AI agent.
+

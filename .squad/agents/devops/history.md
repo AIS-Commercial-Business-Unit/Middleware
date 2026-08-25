@@ -153,3 +153,13 @@ The Coordinator (off-protocol) stripped `startupProbe`/`livenessProbe`/`readines
 - Applied approved memory limit fixes: zookeeper 384m->512m (heap 256->384), activemq-artemis 384m->512m (+JAVA_TOOL_OPTIONS -Xmx256m), sqlserver 2g->3g (+MSSQL_MEMORY_LIMIT_MB 2560) in docker-compose.yml.
 - IMPORTANT: recreating zookeeper (no persistent volume) always generates a new cluster ID -> Kafka crash-loops on stale kafka-data volume. Any zookeeper config/recreate change MUST be paired with: docker rm -f kafka && docker volume rm middleware_kafka-data && docker compose up -d kafka && docker compose up kafka-setup. Zookeeper persistent volume is still the real long-term fix (see devops-zookeeper-persistent-volume.md decision, filed 2026-08-17, not yet applied).
 - Root cause of 2026-08-18 sqlserver unhealthy incident: internal SQL Server memory pool OOM (Error 701), not container OOM. Restart alone recovered it (no data loss) but underlying limit was raised proactively same session.
+
+---
+
+## 2026-08-25 — Logic Apps Local Testing Infrastructure (Decisions #58–59)
+
+- **Delivered hybrid local dev setup for Logic Apps Standard** — Azurite containerized in docker-compose, `func start` runs natively on developer machine for full VS Code designer support + run history visibility + hot-reload.
+- **Scaffolded `logic-apps/` project structure** — host.json, local.settings.json.example, connections.json, .gitignore, README with runbook.
+- **Added Azurite service to docker-compose.yml** — mcr.microsoft.com/azure-storage/azurite:latest with port mapping (10000-10002), volume, health check, loose mode enabled.
+- **Key learning:** Built-in Logic Apps connectors (HTTP, built-in Service Bus, Blob) run in-process locally; managed/Azure-hosted connectors (requiring API Connection resources) do NOT run locally and need Architect sign-off before use.
+- **DevOps is the sign-off authority for the apply gate** — local test loop (Functions Core Tools + Azurite, happy/error/timeout paths) must pass before Platform can lift the terraform count = 0 → 1 approval.
