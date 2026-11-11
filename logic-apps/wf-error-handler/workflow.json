@@ -1,0 +1,74 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "triggers": {
+      "manual": {
+        "type": "Request",
+        "kind": "Http",
+        "inputs": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "correlationId": { "type": "string" },
+              "policyNumber": { "type": "string" },
+              "errorCode": { "type": "string" },
+              "errorMessage": { "type": "string" },
+              "errorSource": { "type": "string" },
+              "originalBody": {}
+            },
+            "required": ["correlationId", "errorMessage"]
+          }
+        }
+      }
+    },
+    "actions": {
+      "Call_Checkpoint_Error": {
+        "type": "Workflow",
+        "inputs": {
+          "host": {
+            "workflow": {
+              "id": "wf-checkpoint"
+            }
+          },
+          "method": "POST",
+          "body": {
+            "correlationId": "@{triggerBody()?['correlationId']}",
+            "workflowName": "@{triggerBody()?['errorSource']}",
+            "stage": "error",
+            "policyNumber": "@{triggerBody()?['policyNumber']}",
+            "from": "@{triggerBody()?['errorSource']}",
+            "to": "LogicApps.ErrorHandler",
+            "topic": "@{concat('document-list.error.', triggerBody()?['errorCode'])}"
+          }
+        },
+        "runAfter": {}
+      },
+      "Respond_Error": {
+        "type": "Response",
+        "inputs": {
+          "statusCode": 500,
+          "headers": {
+            "Content-Type": "application/json",
+            "x-correlation-id": "@{triggerBody()?['correlationId']}"
+          },
+          "body": {
+            "requestId": "@{triggerBody()?['correlationId']}",
+            "error": {
+              "code": "@{if(empty(triggerBody()?['errorCode']), 'INTERNAL_ERROR', triggerBody()?['errorCode'])}",
+              "message": "@{triggerBody()?['errorMessage']}",
+              "source": "@{triggerBody()?['errorSource']}"
+            }
+          }
+        },
+        "runAfter": {
+          "Call_Checkpoint_Error": ["Succeeded", "Failed"]
+        }
+      }
+    },
+    "outputs": {}
+  },
+  "kind": "Stateless"
+}

@@ -1,0 +1,561 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "triggers": {
+      "manual": {
+        "type": "Request",
+        "kind": "Http",
+        "inputs": {
+          "method": "GET",
+          "relativePath": "policies/{policyNumber}/appraisals/documents",
+          "schema": {}
+        }
+      }
+    },
+    "actions": {
+      "Init_CorrelationId": {
+        "type": "InitializeVariable",
+        "inputs": {
+          "variables": [
+            {
+              "name": "var_correlationId",
+              "type": "String",
+              "value": "@{if(empty(triggerOutputs()?['headers']?['x-correlation-id']), guid(), triggerOutputs()?['headers']?['x-correlation-id'])}"
+            }
+          ]
+        },
+        "runAfter": {}
+      },
+      "Init_PolicyNumber": {
+        "type": "InitializeVariable",
+        "inputs": {
+          "variables": [
+            {
+              "name": "var_policyNumber",
+              "type": "String",
+              "value": "@{triggerOutputs()?['relativePathParameters']?['policyNumber']}"
+            }
+          ]
+        },
+        "runAfter": {
+          "Init_CorrelationId": [
+            "Succeeded"
+          ]
+        }
+      },
+      "Init_TimeoutSeconds": {
+        "type": "InitializeVariable",
+        "inputs": {
+          "variables": [
+            {
+              "name": "var_timeoutSeconds",
+              "type": "Integer",
+              "value": "@if(empty(triggerOutputs()?['queries']?['timeoutSeconds']), 30, int(triggerOutputs()?['queries']?['timeoutSeconds']))"
+            }
+          ]
+        },
+        "runAfter": {
+          "Init_PolicyNumber": [
+            "Succeeded"
+          ]
+        }
+      },
+      "Init_StartTime": {
+        "type": "InitializeVariable",
+        "inputs": {
+          "variables": [
+            {
+              "name": "var_startTime",
+              "type": "String",
+              "value": "@{utcNow()}"
+            }
+          ]
+        },
+        "runAfter": {
+          "Init_TimeoutSeconds": [
+            "Succeeded"
+          ]
+        }
+      },
+      "Init_AtWorkDocuments": {
+        "type": "InitializeVariable",
+        "inputs": {
+          "variables": [
+            {
+              "name": "var_atworkDocuments",
+              "type": "Array",
+              "value": []
+            }
+          ]
+        },
+        "runAfter": {
+          "Init_StartTime": [
+            "Succeeded"
+          ]
+        }
+      },
+      "Init_MainframeDocuments": {
+        "type": "InitializeVariable",
+        "inputs": {
+          "variables": [
+            {
+              "name": "var_mainframeDocuments",
+              "type": "Array",
+              "value": []
+            }
+          ]
+        },
+        "runAfter": {
+          "Init_AtWorkDocuments": [
+            "Succeeded"
+          ]
+        }
+      },
+      "Init_PartialResult": {
+        "type": "InitializeVariable",
+        "inputs": {
+          "variables": [
+            {
+              "name": "var_partialResult",
+              "type": "Boolean",
+              "value": false
+            }
+          ]
+        },
+        "runAfter": {
+          "Init_MainframeDocuments": [
+            "Succeeded"
+          ]
+        }
+      },
+      "Init_MergedDocuments": {
+        "type": "InitializeVariable",
+        "inputs": {
+          "variables": [
+            {
+              "name": "var_mergedDocuments",
+              "type": "Array",
+              "value": []
+            }
+          ]
+        },
+        "runAfter": {
+          "Init_PartialResult": [
+            "Succeeded"
+          ]
+        }
+      },
+      "Checkpoint_Orchestrator_Start": {
+        "type": "Workflow",
+        "inputs": {
+          "host": {
+            "workflow": {
+              "id": "wf-checkpoint"
+            }
+          },
+          "method": "POST",
+          "body": {
+            "correlationId": "@variables('var_correlationId')",
+            "workflowName": "wf-get-document-list",
+            "stage": "start",
+            "policyNumber": "@variables('var_policyNumber')",
+            "from": "APIM",
+            "to": "LogicApps.wf-get-document-list",
+            "topic": "document-list.orchestrator.start"
+          }
+        },
+        "runAfter": {
+          "Init_MergedDocuments": [
+            "Succeeded"
+          ]
+        }
+      },
+      "Create_Request_Record": {
+        "type": "Http",
+        "inputs": {
+          "method": "POST",
+          "uri": "@{concat(appsetting('FUNCTIONS_BASE_URL'), '/api/functions/document-list-requests')}",
+          "headers": {
+            "Content-Type": "application/json",
+            "x-correlation-id": "@{variables('var_correlationId')}"
+          },
+          "body": {
+            "requestId": "@variables('var_correlationId')",
+            "policyNumber": "@variables('var_policyNumber')",
+            "status": "Pending"
+          }
+        },
+        "runAfter": {
+          "Checkpoint_Orchestrator_Start": [
+            "Succeeded"
+          ]
+        }
+      },
+      "Parallel_Fan_Out_Scope": {
+        "type": "Scope",
+        "runtimeConfiguration": {
+          "actionTimeout": "PT25S"
+        },
+        "actions": {
+          "Branch_A_AtWork": {
+            "type": "Http",
+            "inputs": {
+              "method": "GET",
+              "uri": "@{concat(appsetting('FUNCTIONS_BASE_URL'), '/api/functions/atwork-documents')}",
+              "queries": {
+                "policyNumber": "@variables('var_policyNumber')"
+              },
+              "headers": {
+                "x-correlation-id": "@{variables('var_correlationId')}"
+              }
+            },
+            "operationOptions": "DisableAsyncPattern",
+            "runtimeConfiguration": {
+              "actionTimeout": "PT5S"
+            },
+            "runAfter": {}
+          },
+          "Branch_A_Set_AtWork_Documents": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "var_atworkDocuments",
+              "value": "@body('Branch_A_AtWork')"
+            },
+            "runAfter": {
+              "Branch_A_AtWork": [
+                "Succeeded"
+              ]
+            }
+          },
+          "Branch_A_AtWork_Error_Fallback": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "var_atworkDocuments",
+              "value": []
+            },
+            "runAfter": {
+              "Branch_A_AtWork": [
+                "Failed",
+                "TimedOut"
+              ]
+            }
+          },
+          "Branch_B_Mainframe": {
+            "type": "Workflow",
+            "inputs": {
+              "host": {
+                "workflow": {
+                  "id": "wf-mainframe-document-accumulator"
+                }
+              },
+              "method": "POST",
+              "body": {
+                "requestId": "@variables('var_correlationId')",
+                "policyNumber": "@variables('var_policyNumber')",
+                "deadlineUtc": "@{addSeconds(variables('var_startTime'), 18)}"
+              },
+              "headers": {
+                "x-correlation-id": "@{variables('var_correlationId')}"
+              }
+            },
+            "runAfter": {}
+          },
+          "Branch_B_Set_Mainframe_Documents": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "var_mainframeDocuments",
+              "value": "@body('Branch_B_Mainframe')?['documents']"
+            },
+            "runAfter": {
+              "Branch_B_Mainframe": [
+                "Succeeded"
+              ]
+            }
+          },
+          "Branch_B_Set_Partial_If_Mainframe_Partial": {
+            "type": "If",
+            "expression": {
+              "equals": [
+                "@body('Branch_B_Mainframe')?['partial']",
+                true
+              ]
+            },
+            "actions": {
+              "Set_Partial_True_From_Mainframe": {
+                "type": "SetVariable",
+                "inputs": {
+                  "name": "var_partialResult",
+                  "value": true
+                }
+              }
+            },
+            "else": {
+              "actions": {}
+            },
+            "runAfter": {
+              "Branch_B_Set_Mainframe_Documents": [
+                "Succeeded"
+              ]
+            }
+          },
+          "Branch_B_Mainframe_Error_Fallback": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "var_mainframeDocuments",
+              "value": []
+            },
+            "runAfter": {
+              "Branch_B_Mainframe": [
+                "Failed",
+                "TimedOut"
+              ]
+            }
+          }
+        },
+        "runAfter": {
+          "Create_Request_Record": [
+            "Succeeded"
+          ]
+        }
+      },
+      "Handle_Scope_Timeout_Or_Failure": {
+        "type": "If",
+        "expression": {
+          "or": [
+            {
+              "equals": [
+                "@result('Parallel_Fan_Out_Scope')[0]?['status']",
+                "TimedOut"
+              ]
+            },
+            {
+              "equals": [
+                "@result('Parallel_Fan_Out_Scope')[0]?['status']",
+                "Failed"
+              ]
+            }
+          ]
+        },
+        "actions": {
+          "Set_Partial_Due_To_Scope_Timeout": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "var_partialResult",
+              "value": true
+            }
+          }
+        },
+        "else": {
+          "actions": {}
+        },
+        "runAfter": {
+          "Parallel_Fan_Out_Scope": [
+            "Succeeded",
+            "TimedOut",
+            "Failed"
+          ]
+        }
+      },
+      "Checkpoint_Pre_Merge": {
+        "type": "Workflow",
+        "inputs": {
+          "host": {
+            "workflow": {
+              "id": "wf-checkpoint"
+            }
+          },
+          "method": "POST",
+          "body": {
+            "correlationId": "@variables('var_correlationId')",
+            "workflowName": "wf-get-document-list",
+            "stage": "end",
+            "policyNumber": "@variables('var_policyNumber')",
+            "from": "LogicApps.wf-get-document-list",
+            "to": "Functions.MergeDocuments",
+            "topic": "document-list.merge.start"
+          }
+        },
+        "runAfter": {
+          "Handle_Scope_Timeout_Or_Failure": [
+            "Succeeded"
+          ]
+        }
+      },
+      "Merge_Documents": {
+        "type": "Http",
+        "inputs": {
+          "method": "POST",
+          "uri": "@{concat(appsetting('FUNCTIONS_BASE_URL'), '/api/functions/merge-documents')}",
+          "headers": {
+            "Content-Type": "application/json",
+            "x-correlation-id": "@{variables('var_correlationId')}"
+          },
+          "body": {
+            "requestId": "@variables('var_correlationId')",
+            "atworkDocuments": "@variables('var_atworkDocuments')",
+            "mainframeDocuments": "@variables('var_mainframeDocuments')"
+          }
+        },
+        "runAfter": {
+          "Checkpoint_Pre_Merge": [
+            "Succeeded"
+          ]
+        }
+      },
+      "Set_Merged_Documents": {
+        "type": "SetVariable",
+        "inputs": {
+          "name": "var_mergedDocuments",
+          "value": "@body('Merge_Documents')"
+        },
+        "runAfter": {
+          "Merge_Documents": [
+            "Succeeded"
+          ]
+        }
+      },
+      "Complete_Request_Record": {
+        "type": "Http",
+        "inputs": {
+          "method": "POST",
+          "uri": "@{concat(appsetting('FUNCTIONS_BASE_URL'), '/api/functions/document-list-requests/', variables('var_correlationId'), '/complete')}",
+          "headers": {
+            "Content-Type": "application/json",
+            "x-correlation-id": "@{variables('var_correlationId')}"
+          },
+          "body": {
+            "requestId": "@variables('var_correlationId')",
+            "documents": "@variables('var_mergedDocuments')",
+            "partialResult": "@variables('var_partialResult')"
+          }
+        },
+        "runAfter": {
+          "Set_Merged_Documents": [
+            "Succeeded"
+          ]
+        }
+      },
+      "Check_Elapsed_Vs_Client_Timeout": {
+        "type": "If",
+        "expression": {
+          "less": [
+            "@div(sub(ticks(utcNow()), ticks(variables('var_startTime'))), 10000000)",
+            "@variables('var_timeoutSeconds')"
+          ]
+        },
+        "actions": {
+          "Checkpoint_Orchestrator_End_200": {
+            "type": "Workflow",
+            "inputs": {
+              "host": {
+                "workflow": {
+                  "id": "wf-checkpoint"
+                }
+              },
+              "method": "POST",
+              "body": {
+                "correlationId": "@variables('var_correlationId')",
+                "workflowName": "wf-get-document-list",
+                "stage": "end",
+                "policyNumber": "@variables('var_policyNumber')",
+                "from": "LogicApps.wf-get-document-list",
+                "to": "Client",
+                "topic": "document-list.response.200"
+              }
+            },
+            "runAfter": {}
+          },
+          "Respond_200_With_Results": {
+            "type": "Response",
+            "inputs": {
+              "statusCode": 200,
+              "headers": {
+                "Content-Type": "application/json",
+                "x-correlation-id": "@{variables('var_correlationId')}"
+              },
+              "body": {
+                "requestId": "@variables('var_correlationId')",
+                "policyNumber": "@variables('var_policyNumber')",
+                "documents": "@variables('var_mergedDocuments')",
+                "partialResult": "@variables('var_partialResult')"
+              }
+            },
+            "runAfter": {
+              "Checkpoint_Orchestrator_End_200": [
+                "Succeeded",
+                "Failed"
+              ]
+            }
+          }
+        },
+        "else": {
+          "actions": {
+            "Checkpoint_Orchestrator_End_202": {
+              "type": "Workflow",
+              "inputs": {
+                "host": {
+                  "workflow": {
+                    "id": "wf-checkpoint"
+                  }
+                },
+                "method": "POST",
+                "body": {
+                  "correlationId": "@variables('var_correlationId')",
+                  "workflowName": "wf-get-document-list",
+                  "stage": "end",
+                  "policyNumber": "@variables('var_policyNumber')",
+                  "from": "LogicApps.wf-get-document-list",
+                  "to": "Client",
+                  "topic": "document-list.response.202"
+                }
+              },
+              "runAfter": {}
+            },
+            "Respond_202_With_Status_Url": {
+              "type": "Response",
+              "inputs": {
+                "statusCode": 202,
+                "headers": {
+                  "Content-Type": "application/json",
+                  "x-correlation-id": "@{variables('var_correlationId')}",
+                  "Location": "@{concat(appsetting('APIM_BASE_URL'), '/api/functions/document-list-requests/', variables('var_correlationId'))}"
+                },
+                "body": {
+                  "requestId": "@variables('var_correlationId')",
+                  "status": "Processing",
+                  "statusUrl": "@{concat(appsetting('APIM_BASE_URL'), '/api/functions/document-list-requests/', variables('var_correlationId'))}"
+                }
+              },
+              "runAfter": {
+                "Checkpoint_Orchestrator_End_202": [
+                  "Succeeded",
+                  "Failed"
+                ]
+              }
+            }
+          }
+        },
+        "runAfter": {
+          "Complete_Request_Record": [
+            "Succeeded"
+          ]
+        }
+      }
+    },
+    "outputs": {},
+    "parameters": {
+      "FUNCTIONS_BASE_URL": {
+        "type": "String",
+        "defaultValue": "http://localhost:7072"
+      },
+      "APIM_BASE_URL": {
+        "type": "String",
+        "defaultValue": "http://localhost:7072"
+      }
+    }
+  },
+  "kind": "Stateful"
+}

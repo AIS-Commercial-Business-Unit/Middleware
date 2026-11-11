@@ -1,0 +1,15 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "FUNCTIONS_WORKER_RUNTIME": "node",
+    "WORKFLOWS_SUBSCRIPTION_ID": "00000000-0000-0000-0000-000000000000",
+    "WORKFLOWS_RESOURCE_GROUP_NAME": "local-dev",
+    "WORKFLOWS_LOCATION_NAME": "eastus",
+    "WORKFLOWS_MANAGEMENT_BASE_URI": "https://management.azure.com/",
+    "APP_INSIGHTS_CONNECTION_STRING": "@Microsoft.KeyVault(SecretUri=https://<your-keyvault>.vault.azure.net/secrets/AppInsightsConnectionString/)",
+    "FUNCTIONS_BASE_URL": "http://localhost:7072",
+    "APIM_BASE_URL": "http://localhost:7072",
+    "APP_INSIGHTS_IKEY": ""
+  }
+}

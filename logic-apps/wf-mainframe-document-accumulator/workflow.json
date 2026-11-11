@@ -1,0 +1,295 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "triggers": {
+      "manual": {
+        "type": "Request",
+        "kind": "Http",
+        "inputs": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "requestId": {
+                "type": "string"
+              },
+              "policyNumber": {
+                "type": "string"
+              },
+              "deadlineUtc": {
+                "type": "string",
+                "description": "ISO8601 UTC datetime \u00e2\u20ac\u201d accumulator exits no later than this"
+              }
+            },
+            "required": [
+              "requestId",
+              "policyNumber"
+            ]
+          }
+        }
+      }
+    },
+    "actions": {
+      "Init_PollCount": {
+        "type": "InitializeVariable",
+        "inputs": {
+          "variables": [
+            {
+              "name": "var_pollCount",
+              "type": "Integer",
+              "value": 0
+            }
+          ]
+        },
+        "runAfter": {}
+      },
+      "Init_AccumulatorStatus": {
+        "type": "InitializeVariable",
+        "inputs": {
+          "variables": [
+            {
+              "name": "var_accumulatorStatus",
+              "type": "String",
+              "value": "pending"
+            }
+          ]
+        },
+        "runAfter": {
+          "Init_PollCount": [
+            "Succeeded"
+          ]
+        }
+      },
+      "Init_MainframeDocuments": {
+        "type": "InitializeVariable",
+        "inputs": {
+          "variables": [
+            {
+              "name": "var_mainframeDocuments",
+              "type": "Array",
+              "value": []
+            }
+          ]
+        },
+        "runAfter": {
+          "Init_AccumulatorStatus": [
+            "Succeeded"
+          ]
+        }
+      },
+      "Init_DeadlineUtc": {
+        "type": "InitializeVariable",
+        "inputs": {
+          "variables": [
+            {
+              "name": "var_deadlineUtc",
+              "type": "String",
+              "value": "@{if(empty(triggerBody()?['deadlineUtc']), addSeconds(utcNow(), 18), triggerBody()?['deadlineUtc'])}"
+            }
+          ]
+        },
+        "runAfter": {
+          "Init_MainframeDocuments": [
+            "Succeeded"
+          ]
+        }
+      },
+      "Send_MQ_Request": {
+        "type": "Http",
+        "inputs": {
+          "method": "POST",
+          "uri": "@{concat(appsetting('FUNCTIONS_BASE_URL'), '/api/functions/mainframe/send-list-request')}",
+          "headers": {
+            "Content-Type": "application/json",
+            "x-correlation-id": "@{triggerBody()?['requestId']}"
+          },
+          "body": {
+            "requestId": "@{triggerBody()?['requestId']}",
+            "policyNumber": "@{triggerBody()?['policyNumber']}"
+          }
+        },
+        "runAfter": {
+          "Init_DeadlineUtc": [
+            "Succeeded"
+          ]
+        }
+      },
+      "Poll_Accumulator_Until_Complete": {
+        "type": "Until",
+        "expression": "@or(not(equals(variables('var_accumulatorStatus'), 'pending')), greater(utcNow(), variables('var_deadlineUtc')))",
+        "limit": {
+          "count": 10,
+          "timeout": "PT18S"
+        },
+        "actions": {
+          "Delay_2s": {
+            "type": "Wait",
+            "inputs": {
+              "interval": {
+                "count": 2,
+                "unit": "Second"
+              }
+            },
+            "runAfter": {}
+          },
+          "Get_Accumulator_Status": {
+            "type": "Http",
+            "inputs": {
+              "method": "GET",
+              "uri": "@{concat(appsetting('FUNCTIONS_BASE_URL'), '/api/functions/mainframe/accumulator/status/', triggerBody()?['requestId'])}",
+              "headers": {
+                "x-correlation-id": "@{triggerBody()?['requestId']}"
+              }
+            },
+            "runAfter": {
+              "Delay_2s": [
+                "Succeeded"
+              ]
+            }
+          },
+          "Set_AccumulatorStatus": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "var_accumulatorStatus",
+              "value": "@{body('Get_Accumulator_Status')?['status']}"
+            },
+            "runAfter": {
+              "Get_Accumulator_Status": [
+                "Succeeded"
+              ]
+            }
+          },
+          "Set_MainframeDocuments_If_Not_Pending": {
+            "type": "If",
+            "expression": {
+              "not": {
+                "equals": [
+                  "@variables('var_accumulatorStatus')",
+                  "pending"
+                ]
+              }
+            },
+            "actions": {
+              "Capture_Mainframe_Documents": {
+                "type": "SetVariable",
+                "inputs": {
+                  "name": "var_mainframeDocuments",
+                  "value": "@body('Get_Accumulator_Status')?['documents']"
+                }
+              }
+            },
+            "else": {
+              "actions": {}
+            },
+            "runAfter": {
+              "Set_AccumulatorStatus": [
+                "Succeeded"
+              ]
+            }
+          },
+          "Increment_PollCount": {
+            "type": "IncrementVariable",
+            "inputs": {
+              "name": "var_pollCount",
+              "value": 1
+            },
+            "runAfter": {
+              "Set_MainframeDocuments_If_Not_Pending": [
+                "Succeeded"
+              ]
+            }
+          }
+        },
+        "runAfter": {
+          "Send_MQ_Request": [
+            "Succeeded",
+            "Failed"
+          ]
+        }
+      },
+      "Fetch_Final_Documents_If_Timeout": {
+        "type": "If",
+        "expression": {
+          "and": [
+            {
+              "equals": [
+                "@variables('var_accumulatorStatus')",
+                "pending"
+              ]
+            },
+            {
+              "greater": [
+                "@utcNow()",
+                "@variables('var_deadlineUtc')"
+              ]
+            }
+          ]
+        },
+        "actions": {
+          "Get_Partial_Documents": {
+            "type": "Http",
+            "inputs": {
+              "method": "GET",
+              "uri": "@{concat(appsetting('FUNCTIONS_BASE_URL'), '/api/functions/mainframe/accumulator/status/', triggerBody()?['requestId'])}",
+              "headers": {
+                "x-correlation-id": "@{triggerBody()?['requestId']}"
+              }
+            }
+          },
+          "Set_Final_Mainframe_Documents": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "var_mainframeDocuments",
+              "value": "@body('Get_Partial_Documents')?['documents']"
+            },
+            "runAfter": {
+              "Get_Partial_Documents": [
+                "Succeeded"
+              ]
+            }
+          }
+        },
+        "else": {
+          "actions": {}
+        },
+        "runAfter": {
+          "Poll_Accumulator_Until_Complete": [
+            "Succeeded",
+            "TimedOut"
+          ]
+        }
+      },
+      "Respond_With_Accumulator_Result": {
+        "type": "Response",
+        "inputs": {
+          "statusCode": 200,
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "requestId": "@{triggerBody()?['requestId']}",
+            "documents": "@variables('var_mainframeDocuments')",
+            "partial": "@not(equals(variables('var_accumulatorStatus'), 'complete'))",
+            "pollCount": "@variables('var_pollCount')",
+            "finalStatus": "@variables('var_accumulatorStatus')"
+          }
+        },
+        "runAfter": {
+          "Fetch_Final_Documents_If_Timeout": [
+            "Succeeded"
+          ]
+        }
+      }
+    },
+    "outputs": {},
+    "parameters": {
+      "FUNCTIONS_BASE_URL": {
+        "type": "String",
+        "defaultValue": "http://localhost:7072"
+      }
+    }
+  },
+  "kind": "Stateful"
+}
