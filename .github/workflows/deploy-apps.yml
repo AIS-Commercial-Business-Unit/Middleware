@@ -100,6 +100,13 @@ jobs:
             --set-string global.apim.gatewayUrl="${{ vars.APIM_GATEWAY_URL }}"
           )
 
+          HELM_ARGS+=(
+            --set "loki.singleBinary.replicas=1"
+            --set "loki.backend.replicas=0"
+            --set "loki.read.replicas=0"
+            --set "loki.write.replicas=0"
+          )
+
           # Apply environment-specific values if file exists
           if [[ -f "$VALUES_FILE" ]]; then
             HELM_ARGS+=(--values "$VALUES_FILE")
